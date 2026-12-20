@@ -1,0 +1,168 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  BUYER
+  VENDOR
+  ADMIN
+}
+
+enum ShopStatus {
+  PENDING_APPROVAL
+  ACTIVE
+  SUSPENDED
+}
+
+enum OrderStatus {
+  PENDING
+  PAID
+  FULFILLED
+  CANCELLED
+}
+
+enum VendorOrderStatus {
+  PENDING
+  PAID
+  PACKED
+  SHIPPED
+  CANCELLED
+}
+
+enum PaymentProvider {
+  MOCK
+  STRIPE
+}
+
+model User {
+  id           String     @id @default(cuid())
+  email        String     @unique
+  name         String
+  passwordHash String
+  role         Role       @default(BUYER)
+  shop         Shop?
+  cartItems    CartItem[]
+  orders       Order[]
+  createdAt    DateTime   @default(now())
+}
+
+model Shop {
+  id           String        @id @default(cuid())
+  ownerId      String        @unique
+  owner        User          @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  name         String
+  description  String
+  city         String
+  area         String
+  latitude     Float?
+  longitude    Float?
+  pickupNote   String        @default("")
+  taxId        String?
+  status       ShopStatus    @default(PENDING_APPROVAL)
+  products     Product[]
+  vendorOrders VendorOrder[]
+  createdAt    DateTime      @default(now())
+}
+
+model Category {
+  id       String    @id @default(cuid())
+  slug     String    @unique
+  name     String    @unique
+  products Product[]
+}
+
+model Product {
+  id          String      @id @default(cuid())
+  shopId      String
+  shop        Shop        @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  categoryId  String
+  category    Category    @relation(fields: [categoryId], references: [id])
+  title       String
+  description String      @default("")
+  sku         String
+  /// Price in the currency's minor unit (paise, cents)
+  priceMinor  Int
+  /// A CHECK (stock >= 0) constraint is added in the initial migration
+  stock       Int         @default(0)
+  imageUrl    String?
+  isActive    Boolean     @default(true)
+  /// Soft delete, so that order history keeps its product reference
+  archivedAt  DateTime?
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+  cartItems   CartItem[]
+  orderItems  OrderItem[]
+
+  @@unique([shopId, sku])
+  @@index([categoryId])
+}
+
+model CartItem {
+  id        String  @id @default(cuid())
+  userId    String
+  user      User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  productId String
+  product   Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+  quantity  Int
+
+  @@unique([userId, productId])
+}
+
+model Order {
+  id                    String          @id @default(cuid())
+  buyerId               String
+  buyer                 User            @relation(fields: [buyerId], references: [id])
+  status                OrderStatus     @default(PENDING)
+  totalMinor            Int
+  currency              String
+  contactName           String
+  phone                 String
+  address               String
+  paymentProvider       PaymentProvider
+  stripeSessionId       String?         @unique
+  stripePaymentIntentId String?
+  refundedAt            DateTime?
+  cancelReason          String?
+  paidAt                DateTime?
+  createdAt             DateTime        @default(now())
+  vendorOrders          VendorOrder[]
+  items                 OrderItem[]
+
+  @@index([buyerId, createdAt])
+}
+
+/// The part of an order that belongs to one shop
+model VendorOrder {
+  id            String            @id @default(cuid())
+  orderId       String
+  order         Order             @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  shopId        String
+  shop          Shop              @relation(fields: [shopId], references: [id])
+  status        VendorOrderStatus @default(PENDING)
+  subtotalMinor Int
+  items         OrderItem[]
+  createdAt     DateTime          @default(now())
+
+  @@unique([orderId, shopId])
+  @@index([shopId, status])
+}
+
+model OrderItem {
+  id             String      @id @default(cuid())
+  orderId        String
+  order          Order       @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  vendorOrderId  String
+  vendorOrder    VendorOrder @relation(fields: [vendorOrderId], references: [id], onDelete: Cascade)
+  productId      String
+  product        Product     @relation(fields: [productId], references: [id])
+  /// Snapshots taken at checkout time
+  title          String
+  sku            String
+  unitPriceMinor Int
+  quantity       Int
+}
