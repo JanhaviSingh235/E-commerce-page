@@ -44,7 +44,11 @@ export const productSchema = z.object({
   imageUrl: z
     .string()
     .max(300)
-    .regex(/^\/(uploads|seed)\/[\w\-.]+$/, "Upload the image first")
+    // A local upload or seed image, or a file in a public Vercel Blob store.
+    .regex(
+      /^(\/(uploads|seed)|https:\/\/[a-zA-Z0-9-]+\.public\.blob\.vercel-storage\.com\/uploads)\/[\w\-.]+$/,
+      "Upload the image first",
+    )
     .nullable()
     .default(null),
   isActive: z.boolean().default(true),

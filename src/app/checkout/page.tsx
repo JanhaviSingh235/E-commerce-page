@@ -30,7 +30,9 @@ export default async function CheckoutPage() {
             <textarea name="address" className="input" rows={3} required maxLength={500} />
           </label>
           <p className="text-xs text-stone-500">
-            {env.paymentMode === "mock" ? "Demo mode: no real payment is taken." : "You will pay securely on Stripe."}
+            {env.paymentMode === "mock" && "Demo mode: no real payment is taken."}
+            {env.paymentMode === "stripe" && "You will pay securely on Stripe."}
+            {env.paymentMode === "disabled" && "Checkout is not available right now."}
           </p>
         </JsonForm>
       </div>

@@ -4,7 +4,6 @@ import { PrismaClient, type Role } from "@prisma/client";
 import bcrypt from "bcryptjs";
 
 const prisma = new PrismaClient();
-const PASSWORD = "Password123!";
 
 const categories = [
   { slug: "groceries", name: "Groceries" },
@@ -76,22 +75,34 @@ async function upsertUser(email: string, name: string, role: Role, passwordHash:
   return prisma.user.upsert({ where: { email }, update: {}, create: { email, name, role, passwordHash } });
 }
 
-async function main() {
-  if (process.env.NODE_ENV === "production") {
-    throw new Error("Refusing to seed demo accounts in production.");
+function password(name: string, minLength: number) {
+  const value = process.env[name];
+  if (!value) return null;
+  if (value.length < minLength || value.length > 72) {
+    throw new Error(`${name} must be ${minLength} to 72 characters`);
   }
-  await mkdir(path.join("public", "seed"), { recursive: true });
-  const passwordHash = await bcrypt.hash(PASSWORD, 10);
+  return bcrypt.hash(value, 10);
+}
 
-  for (const category of categories) {
-    await prisma.category.upsert({ where: { slug: category.slug }, update: {}, create: category });
-  }
-  await upsertUser("admin@market.test", "Admin", "ADMIN", passwordHash);
-  await upsertUser("buyer@market.test", "Demo Buyer", "BUYER", passwordHash);
+/** Creates the admin once. Never changes an existing account. */
+async function seedAdmin() {
+  const email = process.env.SEED_ADMIN_EMAIL?.trim().toLowerCase();
+  const hash = await password("SEED_ADMIN_PASSWORD", 12);
+  if (!email || !hash) return console.log("No admin created (set SEED_ADMIN_EMAIL and SEED_ADMIN_PASSWORD).");
+  const user = await upsertUser(email, "Admin", "ADMIN", hash);
+  if (user.role !== "ADMIN") console.warn("SEED_ADMIN_EMAIL belongs to a non-admin account; it was not changed.");
+}
+
+/** Sample shops, only when a password for them is supplied. */
+async function seedDemo() {
+  const hash = await password("SEED_DEMO_PASSWORD", 8);
+  if (!hash) return console.log("No demo data (set SEED_DEMO_PASSWORD to add it).");
+  await mkdir(path.join("public", "seed"), { recursive: true });
+  await upsertUser("buyer@market.test", "Demo Buyer", "BUYER", hash);
 
   let index = 0;
   for (const entry of shops) {
-    const owner = await upsertUser(entry.email, entry.owner, "VENDOR", passwordHash);
+    const owner = await upsertUser(entry.email, entry.owner, "VENDOR", hash);
     const shop = await prisma.shop.upsert({
       where: { ownerId: owner.id },
       update: {},
@@ -115,7 +126,16 @@ async function main() {
       });
     }
   }
-  console.log(`Seeded ${shops.length} shops and ${index} products. Password for all accounts: ${PASSWORD}`);
+  console.log(`Seeded ${shops.length} demo shops and ${index} products.`);
+}
+
+/** Safe to run on every deployment: categories are required, the rest is opt-in. */
+async function main() {
+  for (const category of categories) {
+    await prisma.category.upsert({ where: { slug: category.slug }, update: {}, create: category });
+  }
+  await seedAdmin();
+  await seedDemo();
 }
 
 main()

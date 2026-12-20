@@ -15,25 +15,23 @@ cp .env.example .env        # PowerShell: Copy-Item .env.example .env
 
 In `.env`, set `AUTH_SECRET` and replace `YOUR_DB_PASSWORD` in `DATABASE_URL`. Then provide a database in one of two ways:
 
-- **Docker:** `docker compose up -d`, using the password from `docker-compose.yml`.
+- **Docker:** set `POSTGRES_PASSWORD` in `.env`, then `docker compose up -d`.
 - **An installed PostgreSQL:** create an empty database and point `DATABASE_URL` at it (PostgreSQL normally listens on port 5432, not 5433).
 
 ```bash
 npm run db:deploy           # apply migrations
-npm run db:seed             # 2 shops, 10 products, demo accounts
+npm run db:seed             # categories, plus admin and demo data if configured
 npm run dev                 # http://localhost:3000
 ```
 
-### Demo accounts
+### Accounts
 
-Password for all: `Password123!` (local development only; the seed refuses to run with `NODE_ENV=production`).
+No passwords are stored in this repository. The seed reads them from `.env`:
 
-| Email | Role |
-| --- | --- |
-| `buyer@market.test` | Buyer |
-| `asha@shop.test` | Vendor, Asha General Store |
-| `vikram@shop.test` | Vendor, Vikram Tech & Threads |
-| `admin@market.test` | Admin |
+- `SEED_ADMIN_EMAIL` and `SEED_ADMIN_PASSWORD` create the admin.
+- `SEED_DEMO_PASSWORD` adds 2 shops and 10 products, with the accounts `buyer@market.test`, `asha@shop.test` and `vikram@shop.test`.
+
+Set `VENDOR_AUTO_APPROVE="true"` locally if new shops should skip admin approval.
 
 ### Scripts
 
@@ -48,7 +46,7 @@ Password for all: `Password123!` (local development only; the seed refuses to ru
 
 ## Payments
 
-`PAYMENT_MODE="mock"` (default) replaces Stripe with a sandbox page. No account is needed.
+`PAYMENT_MODE="mock"` replaces Stripe with a sandbox page. It is the default in development. A production build also needs `ALLOW_MOCK_PAYMENTS="true"`, and refuses it while a Stripe key is set.
 
 For Stripe test mode:
 
@@ -121,15 +119,30 @@ Guest carts live in an HTTP-only cookie and are merged into `CartItem` at sign-i
 
 ## File storage
 
-Uploads go to `public/uploads` through the `StorageAdapter` interface in `src/lib/storage.ts`. To use S3 or Cloudinary, add an adapter there, set `STORAGE_DRIVER`, and allow the new URL format in `src/lib/validation.ts`.
+Uploads go to `public/uploads` through the `StorageAdapter` interface in `src/lib/storage.ts`. On Vercel, or when `BLOB_READ_WRITE_TOKEN` is set, they go to Vercel Blob instead. To use S3 or Cloudinary, add an adapter there, set `STORAGE_DRIVER`, and allow the new URL format in `src/lib/validation.ts`.
 
-## Before production
+## Deploying to Vercel
 
-- Use a managed PostgreSQL with backups, run `npm run db:deploy`, and do **not** seed.
-- Set a fresh `AUTH_SECRET`, an https `APP_URL`, `PAYMENT_MODE=stripe`, live Stripe keys and `VENDOR_AUTO_APPROVE=false`. Create the first admin by setting a user's `role` to `ADMIN`, and add your real categories.
-- Replace local uploads with object storage (local disk is lost on serverless or container redeploys).
+`vercel.json` runs the migrations and the seed before each build. Set these production variables:
+
+| Variable | Value |
+| --- | --- |
+| `DATABASE_URL` | Neon **direct** connection string (no `-pooler`) |
+| `AUTH_SECRET` | A new random value |
+| `AUTH_TRUST_HOST` | `true` |
+| `VENDOR_AUTO_APPROVE` | `false` |
+| `SEED_ADMIN_EMAIL`, `SEED_ADMIN_PASSWORD` | Your admin login |
+| `PAYMENT_MODE`, `ALLOW_MOCK_PAYMENTS` | `mock` and `true`, for a demo only |
+
+Connect a **public** Vercel Blob store to the project for image uploads. Deploy with `npx vercel --prod`.
+
+To take real payments, set `PAYMENT_MODE=stripe` with the Stripe keys and remove `ALLOW_MOCK_PAYMENTS`.
+
+## Before real customers
+
 - Add rate limiting to sign-in and sign-up, email verification and password reset.
-- Expire stale mock or abandoned `PENDING` orders if you need tidy reporting.
-- Vendor payouts are not implemented: all money lands in the platform's Stripe account. Use Stripe Connect or settle manually.
-- Refunds or cancellation of **paid** orders, shipping fees and tax invoices are not implemented.
-- Check Stripe's requirements for your country (Indian accounts have extra rules for payments).
+- Enable database backups. Never set `SEED_DEMO_PASSWORD` on a live shop.
+- Vendor payouts are not implemented: all money lands in the platform's Stripe account.
+- Refunds of paid orders, shipping fees and tax invoices are not implemented.
+- Expire abandoned `PENDING` orders if you need tidy reporting.
+- Check Stripe's requirements for your country (Indian accounts have extra rules).

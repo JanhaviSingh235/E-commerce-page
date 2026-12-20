@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { put } from "@vercel/blob";
 import { AppError } from "./errors";
 
 export interface StorageAdapter {
@@ -19,12 +20,25 @@ const local: StorageAdapter = {
   },
 };
 
+const vercelBlob: StorageAdapter = {
+  async save(data, extension, contentType) {
+    // The SDK authenticates with either a read-write token or the connected store's OIDC identity.
+    if (!process.env.BLOB_READ_WRITE_TOKEN && !process.env.BLOB_STORE_ID) {
+      throw new AppError("Image storage is not configured: connect a Vercel Blob store", 503);
+    }
+    const { url } = await put(`uploads/${randomUUID()}.${extension}`, data, { access: "public", contentType });
+    return url;
+  },
+};
+
 // To use S3 or Cloudinary, implement StorageAdapter, register it here, set STORAGE_DRIVER,
 // and widen the imageUrl rule in validation.ts to accept the new host.
-const adapters: Record<string, StorageAdapter> = { local };
+const adapters: Record<string, StorageAdapter> = { local, "vercel-blob": vercelBlob };
 
 export function storage(): StorageAdapter {
-  const driver = process.env.STORAGE_DRIVER || "local";
+  // Vercel's filesystem is read-only, so local disk is only the default for development.
+  const onVercel = process.env.VERCEL || process.env.BLOB_READ_WRITE_TOKEN;
+  const driver = process.env.STORAGE_DRIVER || (onVercel ? "vercel-blob" : "local");
   const adapter = adapters[driver];
   if (!adapter) throw new Error(`Unknown STORAGE_DRIVER "${driver}"`);
   return adapter;

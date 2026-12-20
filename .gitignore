@@ -27,3 +27,6 @@ pgdata/
 .vscode/
 .DS_Store
 Thumbs.db
+
+# Vercel
+.vercel

@@ -12,6 +12,8 @@ export type Contact = { contactName: string; phone: string; address: string };
  */
 export async function createOrder(buyerId: string, lines: CheckoutLine[], contact: Contact) {
   if (lines.length === 0) throw new AppError("Your cart is empty");
+  const mode = env.paymentMode;
+  if (mode === "disabled") throw new AppError("Checkout is not available right now", 503);
 
   return prisma.$transaction(async (tx) => {
     const products = await tx.product.findMany({
@@ -34,7 +36,7 @@ export async function createOrder(buyerId: string, lines: CheckoutLine[], contac
         ...contact,
         buyerId,
         currency: env.currency,
-        paymentProvider: env.paymentMode === "stripe" ? "STRIPE" : "MOCK",
+        paymentProvider: mode === "stripe" ? "STRIPE" : "MOCK",
         totalMinor: resolved.reduce((sum, l) => sum + l.quantity * l.product.priceMinor, 0),
       },
     });

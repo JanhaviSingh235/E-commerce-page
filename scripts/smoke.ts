@@ -1,5 +1,5 @@
 // End-to-end check over HTTP. Needs a running server, a seeded database and PAYMENT_MODE=mock.
-// It places one order and creates one product (deleted afterwards), so use a dev database.
+// Signs in with the SEED_* accounts from .env. It places one order and creates one product (deleted afterwards), so use a dev database.
 import assert from "node:assert/strict";
 
 const BASE = process.env.APP_URL || "http://localhost:3000";
@@ -31,7 +31,9 @@ function client() {
   };
 }
 
-const password = "Password123!";
+const password = process.env.SEED_DEMO_PASSWORD!;
+const adminEmail = process.env.SEED_ADMIN_EMAIL!;
+const adminPassword = process.env.SEED_ADMIN_PASSWORD!;
 let step = "";
 const check = (name: string) => {
   step = name;
@@ -145,7 +147,7 @@ async function main() {
   }
 
   check("admin page");
-  assert.equal((await admin("/api/auth/login", "POST", { email: "admin@market.test", password })).status, 200);
+  assert.equal((await admin("/api/auth/login", "POST", { email: adminEmail, password: adminPassword })).status, 200);
   assert.match((await admin("/admin")).text, /Asha General Store/);
 
   console.log("Smoke test passed.");

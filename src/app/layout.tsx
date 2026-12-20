@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { ActionButton } from "@/components/client";
 import { cartCount } from "@/lib/cart";
+import { env } from "@/lib/env";
 import { getCurrentUser } from "@/lib/session";
 import "./globals.css";
 
@@ -17,6 +18,11 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   return (
     <html lang="en">
       <body className="flex min-h-screen flex-col">
+        {env.paymentMode === "mock" && (
+          <p className="bg-amber-100 px-4 py-1 text-center text-xs font-medium text-amber-900">
+            Demo mode: payments are simulated and no money is charged.
+          </p>
+        )}
         <header className="border-b border-stone-200 bg-white">
           <nav className="mx-auto flex w-full max-w-6xl flex-wrap items-center gap-x-5 gap-y-2 px-4 py-3 text-sm">
             <Link href="/" className="mr-auto text-lg font-bold text-emerald-800">
